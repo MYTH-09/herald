@@ -38,8 +38,14 @@ services:
     build: .
     container_name: herald_api
     restart: unless-stopped
+
     ports:
       - "8000:8000"
+
+    environment:
+      DATABASE_URL: postgresql+asyncpg://myapp_user:myapp_password@postgres:5432/myapp_db
+      REDIS_URL: redis://redis:6379/0
+
     depends_on:
       postgres:
         condition: service_healthy

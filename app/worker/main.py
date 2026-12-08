@@ -5,7 +5,7 @@ import uuid
 from datetime import UTC, datetime
 
 from redis.exceptions import ResponseError
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from app.core.config import CONSUMER_GROUP, STREAM_NAME
 from app.core.db import AsyncSessionLocal, engine
@@ -47,23 +47,30 @@ async def create_consumer_group():
 
 async def claim_notification(notification_id: uuid.UUID):
     async with AsyncSessionLocal() as session:
-        query = (
-            update(Notification)
-            .where(
-                Notification.id == notification_id,
-                Notification.status.in_(["queued", "retrying"]),
+        async with session.begin():
+            lock_query = (
+                select(Notification.id)
+                .where(Notification.id == notification_id)
+                .with_for_update()
             )
-            .values(
-                status="sending",
-                attempts=Notification.attempts + 1,
+
+            await session.execute(lock_query)
+
+            query = (
+                update(Notification)
+                .where(
+                    Notification.id == notification_id,
+                    Notification.status.in_(["queued", "retrying"]),
+                )
+                .values(
+                    status="sending",
+                    attempts=Notification.attempts + 1,
+                )
+                .returning(Notification)
             )
-            .returning(Notification)
-        )
 
-        result = await session.execute(query)
-        notification = result.scalar_one_or_none()
-
-        await session.commit()
+            result = await session.execute(query)
+            notification = result.scalar_one_or_none()
 
         return notification
 

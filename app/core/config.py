@@ -21,3 +21,7 @@ STREAM_NAME = "herald:notifications"
 CONSUMER_GROUP = "herald:workers"
 # Provider delivery tracking
 SUCCESSFUL_SENDS_HASH = "herald:provider:successful_sends"
+# Outbox configuration
+OUTBOX_BATCH_SIZE = 100
+OUTBOX_POLL_INTERVAL = 0.2
+OUTBOX_ERROR_INTERVAL = 1.0

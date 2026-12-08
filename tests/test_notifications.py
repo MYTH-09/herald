@@ -1,6 +1,8 @@
 import os
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 import httpx
 import pytest
@@ -115,3 +117,158 @@ def test_duplicate_request_returns_same_id(client):
 
     # Both requests must return the same notification ID
     assert first.json()["id"] == second.json()["id"]
+
+
+@pytest.mark.integration
+def test_same_key_different_payload_returns_conflict(client):
+    headers = create_headers()
+    payload = create_payload()
+
+    first = client.post(
+        "/v1/notifications",
+        json=payload,
+        headers=headers,
+    )
+
+    assert first.status_code == 202, first.text
+
+    # Change the request content but keep the same key
+    payload["payload"]["body"] = "Different message"
+
+    second = client.post(
+        "/v1/notifications",
+        json=payload,
+        headers=headers,
+    )
+
+    assert second.status_code == 409, second.text
+
+
+@pytest.mark.integration
+def test_same_key_different_clients(client):
+    headers = create_headers()
+    payload = create_payload()
+
+    first = client.post(
+        "/v1/notifications",
+        json=payload,
+        headers=headers,
+    )
+
+    assert first.status_code == 202, first.text
+
+    headers["X-Client-Id"] = "another_client"
+
+    second = client.post(
+        "/v1/notifications",
+        json=payload,
+        headers=headers,
+    )
+
+    assert second.status_code == 202, second.text
+
+    assert first.json()["id"] != second.json()["id"]
+
+
+@pytest.mark.integration
+def test_same_key_reordered_payload_returns_same_id(client):
+    headers = create_headers()
+    payload = create_payload()
+
+    first = client.post(
+        "/v1/notifications",
+        json=payload,
+        headers=headers,
+    )
+
+    assert first.status_code == 202, first.text
+
+    payload["payload"] = dict(reversed(list(payload["payload"].items())))
+
+    second = client.post(
+        "/v1/notifications",
+        json=payload,
+        headers=headers,
+    )
+
+    assert second.status_code == 200, second.text
+
+    assert first.json()["id"] == second.json()["id"]
+
+
+@pytest.mark.integration
+def test_concurrent_duplicate_requests(client):
+    headers = create_headers()
+    payload = create_payload()
+
+    number_of_requests = 10
+
+    barrier = Barrier(
+        number_of_requests,
+        timeout=10,
+    )
+
+    def send_request():
+        barrier.wait()
+
+        return client.post(
+            "/v1/notifications",
+            json=payload,
+            headers=headers,
+        )
+
+    with ThreadPoolExecutor(
+        max_workers=number_of_requests,
+    ) as executor:
+        futures = [executor.submit(send_request) for _ in range(number_of_requests)]
+
+        responses = [future.result() for future in futures]
+
+    status_codes = [response.status_code for response in responses]
+
+    assert status_codes.count(202) == 1, status_codes
+    assert status_codes.count(200) == 9, status_codes
+
+    notification_ids = {response.json()["id"] for response in responses}
+
+    assert len(notification_ids) == 1
+
+
+@pytest.mark.integration
+def test_concurrent_conflicting_requests(client):
+    headers = create_headers()
+    barrier = Barrier(2, timeout=10)
+
+    first_payload = create_payload()
+    second_payload = create_payload()
+
+    second_payload["payload"]["body"] = "Different message"
+
+    def send_request(payload):
+        barrier.wait()
+
+        return client.post(
+            "/v1/notifications",
+            json=payload,
+            headers=headers,
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first = executor.submit(
+            send_request,
+            first_payload,
+        )
+
+        second = executor.submit(
+            send_request,
+            second_payload,
+        )
+
+        responses = [
+            first.result(),
+            second.result(),
+        ]
+
+    status_codes = sorted(response.status_code for response in responses)
+
+    assert status_codes == [202, 409], status_codes

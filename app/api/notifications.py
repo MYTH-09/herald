@@ -90,11 +90,18 @@ async def create_notification(
             if existing is None:
                 raise
 
+            if existing.request_hash != request_hash:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        "Idempotency key has already been used with a different request"
+                    ),
+                ) from exc
+
             response.status_code = status.HTTP_200_OK
 
             return NotificationResponse(id=existing.id)
-
-    return NotificationResponse(id=notification_id)
+        return NotificationResponse(id=notification_id)
 
 
 @router.get(

@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Header, HTTPException, status
+from fastapi import APIRouter, Header, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -26,9 +26,11 @@ router = APIRouter(
     "",
     response_model=NotificationResponse,
     status_code=status.HTTP_202_ACCEPTED,
+    responses={200: {"model": NotificationResponse}},
 )
 async def create_notification(
     request: NotificationRequest,
+    response: Response,
     idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
     client_id: Annotated[str, Header(alias="X-Client-Id")] = "default",
 ):
@@ -51,12 +53,28 @@ async def create_notification(
 
         try:
             await session.commit()
+
         except IntegrityError as exc:
             await session.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Notification conflicts with an existing record",
-            ) from exc
+
+            # Handle only unique constraint violations
+            if getattr(exc.orig, "sqlstate", None) != "23505":
+                raise
+
+            query = select(Notification).where(
+                Notification.client_id == client_id,
+                Notification.idempotency_key == idempotency_key,
+            )
+
+            result = await session.execute(query)
+            existing = result.scalar_one_or_none()
+
+            if existing is None:
+                raise
+
+            response.status_code = status.HTTP_200_OK
+
+            return NotificationResponse(id=existing.id)
 
     await redis_client.xadd(
         STREAM_NAME,

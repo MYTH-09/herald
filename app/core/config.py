@@ -19,3 +19,5 @@ REDIS_URL = os.getenv(
 # Redis Streams configuration
 STREAM_NAME = "herald:notifications"
 CONSUMER_GROUP = "herald:workers"
+# Provider delivery tracking
+SUCCESSFUL_SENDS_HASH = "herald:provider:successful_sends"

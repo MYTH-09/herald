@@ -13,6 +13,7 @@ from app.api.schemas import (
 )
 from app.core.config import STREAM_NAME
 from app.core.db import AsyncSessionLocal
+from app.core.hashing import compute_request_hash
 from app.core.models import DeliveryAttempt, Notification
 from app.core.redis import redis_client
 
@@ -36,10 +37,19 @@ async def create_notification(
 ):
     notification_id = uuid.uuid4()
 
+    request_hash = compute_request_hash(
+        user_id=request.user_id,
+        channel=request.channel,
+        priority=request.priority,
+        template=request.template,
+        payload=request.payload,
+    )
+
     notification = Notification(
         id=notification_id,
         client_id=client_id,
         idempotency_key=idempotency_key,
+        request_hash=request_hash,
         user_id=request.user_id,
         channel=request.channel,
         priority=request.priority,

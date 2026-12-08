@@ -5,6 +5,7 @@ from sqlalchemy import (
     BigInteger,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Text,
     UniqueConstraint,
@@ -32,6 +33,11 @@ class Notification(Base):
     client_id: Mapped[str] = mapped_column(Text, nullable=False)
 
     idempotency_key: Mapped[str] = mapped_column(Text, nullable=False)
+
+    request_hash: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+    )
 
     user_id: Mapped[str] = mapped_column(Text, nullable=False)
 
@@ -101,4 +107,33 @@ class DeliveryAttempt(Base):
         DateTime(timezone=True),
         nullable=False,
         server_default=func.now(),
+    )
+
+
+class Outbox(Base):
+    __tablename__ = "outbox"
+
+    __table_args__ = (
+        Index(
+            "outbox_unpublished",
+            "id",
+            postgresql_where=text("published_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        BigInteger,
+        primary_key=True,
+        autoincrement=True,
+    )
+
+    notification_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("notifications.id"),
+        nullable=False,
+    )
+
+    published_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
     )

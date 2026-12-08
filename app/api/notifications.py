@@ -11,11 +11,9 @@ from app.api.schemas import (
     NotificationResponse,
     NotificationStatusResponse,
 )
-from app.core.config import STREAM_NAME
 from app.core.db import AsyncSessionLocal
 from app.core.hashing import compute_request_hash
-from app.core.models import DeliveryAttempt, Notification
-from app.core.redis import redis_client
+from app.core.models import DeliveryAttempt, Notification, Outbox
 
 router = APIRouter(
     prefix="/v1/notifications",
@@ -55,19 +53,29 @@ async def create_notification(
         priority=request.priority,
         template=request.template,
         payload=request.payload,
-        status="queued",
+        status="accepted",
+    )
+
+    outbox = Outbox(
+        notification_id=notification_id,
+        published_at=None,
     )
 
     async with AsyncSessionLocal() as session:
-        session.add(notification)
-
         try:
+            # Insert the notification
+            session.add(notification)
+            await session.flush()
+
+            # Insert the outbox record
+            session.add(outbox)
+
+            # Commit both records atomically
             await session.commit()
 
         except IntegrityError as exc:
             await session.rollback()
 
-            # Handle only unique constraint violations
             if getattr(exc.orig, "sqlstate", None) != "23505":
                 raise
 
@@ -85,11 +93,6 @@ async def create_notification(
             response.status_code = status.HTTP_200_OK
 
             return NotificationResponse(id=existing.id)
-
-    await redis_client.xadd(
-        STREAM_NAME,
-        {"notification_id": str(notification_id)},
-    )
 
     return NotificationResponse(id=notification_id)
 

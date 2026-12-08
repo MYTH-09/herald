@@ -1,0 +1,179 @@
+import asyncio
+import logging
+import socket
+import uuid
+from datetime import UTC, datetime
+
+from redis.exceptions import ResponseError
+from sqlalchemy import update
+
+from app.core.config import CONSUMER_GROUP, STREAM_NAME
+from app.core.db import AsyncSessionLocal, engine
+from app.core.models import DeliveryAttempt, Notification
+from app.core.redis import redis_client
+from app.providers.fake_email import FakeEmailProvider
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(message)s",
+)
+
+logger = logging.getLogger(__name__)
+
+CONSUMER_NAME = socket.gethostname()
+
+provider = FakeEmailProvider(
+    name="email_primary",
+    failure_rate=0.0,
+    latency_ms=100,
+)
+
+
+async def create_consumer_group():
+    try:
+        await redis_client.xgroup_create(
+            name=STREAM_NAME,
+            groupname=CONSUMER_GROUP,
+            id="0",
+            mkstream=True,
+        )
+
+        logger.info("Consumer group created: %s", CONSUMER_GROUP)
+
+    except ResponseError as exc:
+        if "BUSYGROUP" not in str(exc):
+            raise
+
+
+async def claim_notification(notification_id: uuid.UUID):
+    async with AsyncSessionLocal() as session:
+        query = (
+            update(Notification)
+            .where(
+                Notification.id == notification_id,
+                Notification.status.in_(["queued", "retrying"]),
+            )
+            .values(
+                status="sending",
+                attempts=Notification.attempts + 1,
+            )
+            .returning(Notification)
+        )
+
+        result = await session.execute(query)
+        notification = result.scalar_one_or_none()
+
+        await session.commit()
+
+        return notification
+
+
+async def process_message(message_id: str, fields: dict):
+    notification_id = uuid.UUID(fields["notification_id"])
+
+    # Claim the notification atomically
+    notification = await claim_notification(notification_id)
+
+    if notification is None:
+        await redis_client.xack(
+            STREAM_NAME,
+            CONSUMER_GROUP,
+            message_id,
+        )
+
+        logger.info(
+            "notification_id=%s | skipped",
+            notification_id,
+        )
+        return
+
+    # Call the provider
+    result = await provider.send(
+        payload=notification.payload,
+        idempotency_key=str(notification.id),
+    )
+
+    # Record the result in PostgreSQL
+    async with AsyncSessionLocal() as session:
+        attempt = DeliveryAttempt(
+            notification_id=notification.id,
+            attempt_no=notification.attempts,
+            provider=provider.name,
+            outcome=result.outcome,
+            error=result.error,
+            latency_ms=result.latency_ms,
+        )
+
+        session.add(attempt)
+
+        if result.outcome == "success":
+            new_status = "delivered"
+            delivered_at = datetime.now(UTC)
+        else:
+            new_status = "retrying"
+            delivered_at = None
+
+        query = (
+            update(Notification)
+            .where(Notification.id == notification.id)
+            .values(
+                status=new_status,
+                delivered_at=delivered_at,
+            )
+        )
+
+        await session.execute(query)
+        await session.commit()
+
+    # Acknowledge only after the database commit
+    await redis_client.xack(
+        STREAM_NAME,
+        CONSUMER_GROUP,
+        message_id,
+    )
+
+    logger.info(
+        "notification_id=%s | attempt=%s | provider=%s | "
+        "outcome=%s | status=%s | latency=%sms",
+        notification.id,
+        notification.attempts,
+        provider.name,
+        result.outcome,
+        new_status,
+        result.latency_ms,
+    )
+
+
+async def main():
+    try:
+        await create_consumer_group()
+
+        logger.info("Worker started: %s", CONSUMER_NAME)
+
+        while True:
+            messages = await redis_client.xreadgroup(
+                groupname=CONSUMER_GROUP,
+                consumername=CONSUMER_NAME,
+                streams={STREAM_NAME: ">"},
+                count=10,
+                block=2000,
+            )
+
+            for _, entries in messages:
+                for message_id, fields in entries:
+                    try:
+                        await process_message(message_id, fields)
+                    except Exception:
+                        logger.exception(
+                            "notification_id=%s | message_id=%s | processing failed",
+                            fields.get("notification_id"),
+                            message_id,
+                        )
+
+    finally:
+        await redis_client.aclose()
+        await engine.dispose()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

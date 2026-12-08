@@ -2,6 +2,7 @@ import asyncio
 import logging
 from datetime import UTC, datetime
 
+from redis.exceptions import RedisError
 from sqlalchemy import select, update
 
 from app.core.config import (
@@ -86,8 +87,17 @@ async def main():
                         published_count,
                     )
 
+            except (RedisError, TimeoutError) as exc:
+                logger.warning(
+                    "Redis publishing failed: %s. Retrying in %s second(s)",
+                    exc,
+                    OUTBOX_ERROR_INTERVAL,
+                )
+
+                await asyncio.sleep(OUTBOX_ERROR_INTERVAL)
+
             except Exception:
-                logger.exception("Outbox publishing failed")
+                logger.exception("Unexpected outbox relay error")
 
                 await asyncio.sleep(OUTBOX_ERROR_INTERVAL)
 

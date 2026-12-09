@@ -11,7 +11,9 @@ from app.core.config import CONSUMER_GROUP, STREAM_NAME
 from app.core.db import AsyncSessionLocal, engine
 from app.core.models import DeliveryAttempt, Notification
 from app.core.redis import redis_client
+from app.providers.execution import send_with_timeout
 from app.providers.fake_email import FakeEmailProvider
+from app.worker.classification import classify_outcome
 
 logging.basicConfig(
     level=logging.INFO,
@@ -95,10 +97,13 @@ async def process_message(message_id: str, fields: dict):
         return
 
     # Call the provider
-    result = await provider.send(
+    result = await send_with_timeout(
+        provider=provider,
         payload=notification.payload,
         idempotency_key=str(notification.id),
     )
+
+    action = classify_outcome(result.outcome)
 
     # Record the result in PostgreSQL
     async with AsyncSessionLocal() as session:
@@ -113,11 +118,16 @@ async def process_message(message_id: str, fields: dict):
 
         session.add(attempt)
 
-        if result.outcome == "success":
+        if action == "complete":
             new_status = "delivered"
             delivered_at = datetime.now(UTC)
-        else:
+
+        elif action == "retry":
             new_status = "retrying"
+            delivered_at = None
+
+        else:
+            new_status = "dead"
             delivered_at = None
 
         query = (

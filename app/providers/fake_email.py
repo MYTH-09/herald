@@ -1,10 +1,32 @@
 import asyncio
 import random
 import time
+from dataclasses import dataclass
 
-from app.core.config import SUCCESSFUL_SENDS_HASH
+from app.core.config import (
+    PROVIDER_CONFIG_PREFIX,
+    SUCCESSFUL_SENDS_HASH,
+)
 from app.core.redis import redis_client
 from app.providers.base import ProviderResult
+
+
+@dataclass(frozen=True)
+class ProviderSettings:
+    failure_rate: float = 0.0
+    permanent_rate: float = 0.0
+    latency_ms: int = 100
+    outage: bool = False
+
+    def __post_init__(self):
+        if not 0.0 <= self.failure_rate <= 1.0:
+            raise ValueError("failure_rate must be between 0 and 1")
+
+        if not 0.0 <= self.permanent_rate <= 1.0:
+            raise ValueError("permanent_rate must be between 0 and 1")
+
+        if self.latency_ms < 0:
+            raise ValueError("latency_ms cannot be negative")
 
 
 class FakeEmailProvider:
@@ -13,16 +35,50 @@ class FakeEmailProvider:
         name: str = "fake_email",
         failure_rate: float = 0.0,
         latency_ms: int = 100,
+        permanent_rate: float = 0.0,
+        outage: bool = False,
     ):
-        if not 0.0 <= failure_rate <= 1.0:
-            raise ValueError("failure_rate must be between 0 and 1")
-
-        if latency_ms < 0:
-            raise ValueError("latency_ms cannot be negative")
-
         self.name = name
-        self.failure_rate = failure_rate
-        self.latency_ms = latency_ms
+
+        self.config_key = f"{PROVIDER_CONFIG_PREFIX}:{self.name}:config"
+
+        self.defaults = ProviderSettings(
+            failure_rate=failure_rate,
+            permanent_rate=permanent_rate,
+            latency_ms=latency_ms,
+            outage=outage,
+        )
+
+    async def get_settings(self) -> ProviderSettings:
+        config = await redis_client.hgetall(self.config_key)
+
+        return ProviderSettings(
+            failure_rate=float(
+                config.get(
+                    "failure_rate",
+                    self.defaults.failure_rate,
+                )
+            ),
+            permanent_rate=float(
+                config.get(
+                    "permanent_rate",
+                    self.defaults.permanent_rate,
+                )
+            ),
+            latency_ms=int(
+                config.get(
+                    "latency_ms",
+                    self.defaults.latency_ms,
+                )
+            ),
+            outage=(
+                config.get(
+                    "outage",
+                    "1" if self.defaults.outage else "0",
+                )
+                == "1"
+            ),
+        )
 
     async def send(
         self,
@@ -31,32 +87,38 @@ class FakeEmailProvider:
     ) -> ProviderResult:
         start = time.perf_counter()
 
-        # Simulate network latency
-        await asyncio.sleep(self.latency_ms / 1000)
+        settings = await self.get_settings()
 
-        # Simulate provider failures
-        if random.random() < self.failure_rate:
-            outcome = random.choice(
-                [
-                    "retryable_error",
-                    "permanent_error",
-                    "timeout",
-                ]
-            )
+        await asyncio.sleep(settings.latency_ms / 1000)
 
-            errors = {
-                "retryable_error": "Provider temporarily unavailable",
-                "permanent_error": "Invalid recipient",
-                "timeout": "Provider request timed out",
-            }
+        def elapsed_ms():
+            return int((time.perf_counter() - start) * 1000)
 
+        # Simulate complete provider outage
+        if settings.outage:
             return ProviderResult(
-                outcome=outcome,
-                error=errors[outcome],
-                latency_ms=int((time.perf_counter() - start) * 1000),
+                outcome="retryable_error",
+                error="Provider is unavailable",
+                latency_ms=elapsed_ms(),
             )
 
-        # Record successful simulated delivery
+        # Simulate permanent failure
+        if random.random() < settings.permanent_rate:
+            return ProviderResult(
+                outcome="permanent_error",
+                error="Invalid recipient",
+                latency_ms=elapsed_ms(),
+            )
+
+        # Simulate temporary failure
+        if random.random() < settings.failure_rate:
+            return ProviderResult(
+                outcome="retryable_error",
+                error="Provider temporarily unavailable",
+                latency_ms=elapsed_ms(),
+            )
+
+        # Record successful external side effect
         await redis_client.hincrby(
             SUCCESSFUL_SENDS_HASH,
             idempotency_key,
@@ -65,5 +127,5 @@ class FakeEmailProvider:
 
         return ProviderResult(
             outcome="success",
-            latency_ms=int((time.perf_counter() - start) * 1000),
+            latency_ms=elapsed_ms(),
         )

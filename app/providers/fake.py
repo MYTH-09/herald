@@ -6,16 +6,29 @@ from dataclasses import dataclass
 
 from app.core.config import (
     PROVIDER_CONFIG_PREFIX,
+    PROVIDER_RECEIVED_KEYS_SUFFIX,
     SUCCESSFUL_SENDS_HASH,
 )
 from app.core.models import Notification
 from app.core.redis import redis_client
-from app.providers.base import (
-    ProviderChannel,
-    ProviderResult,
-)
+from app.providers.base import ProviderChannel, ProviderResult
 
 logger = logging.getLogger(__name__)
+
+
+RECORD_DELIVERY_SCRIPT = """
+local created = redis.call(
+    'HSETNX', KEYS[1], ARGV[1], 1
+)
+
+if created == 1 then
+    redis.call(
+        'HINCRBY', KEYS[2], ARGV[1], 1
+    )
+end
+
+return created
+"""
 
 
 @dataclass(frozen=True)
@@ -36,20 +49,24 @@ class ProviderSettings:
             raise ValueError("latency_ms cannot be negative")
 
 
-class FakeEmailProvider:
-    channel: ProviderChannel = "email"
-
+class FakeProvider:
     def __init__(
         self,
-        name: str = "fake_email",
+        name: str,
+        channel: ProviderChannel,
         failure_rate: float = 0.0,
         latency_ms: int = 100,
         permanent_rate: float = 0.0,
         outage: bool = False,
     ):
         self.name = name
+        self.channel = channel
 
         self.config_key = f"{PROVIDER_CONFIG_PREFIX}:{self.name}:config"
+
+        self.received_keys = (
+            f"{PROVIDER_CONFIG_PREFIX}:{self.name}:{PROVIDER_RECEIVED_KEYS_SUFFIX}"
+        )
 
         self.defaults = ProviderSettings(
             failure_rate=failure_rate,
@@ -103,20 +120,18 @@ class FakeEmailProvider:
             return ProviderResult(
                 outcome="permanent_error",
                 latency_ms=elapsed_ms(),
-                error=(
-                    f"Provider {self.name} does not support channel"
-                    f"{notification.channel}"
-                ),
+                error=(f"Provider {self.name} does not support {notification.channel}"),
             )
 
         existing = await redis_client.hget(
-            SUCCESSFUL_SENDS_HASH,
+            self.received_keys,
             idempotency_key,
         )
 
         if existing is not None:
             logger.info(
-                "Provider idempotency hit | notification_id=%s",
+                "Provider idempotency hit | provider=%s | notification_id=%s",
+                self.name,
                 idempotency_key,
             )
 
@@ -150,21 +165,27 @@ class FakeEmailProvider:
                 latency_ms=elapsed_ms(),
             )
 
-        created = await redis_client.hsetnx(
+        created = await redis_client.eval(
+            RECORD_DELIVERY_SCRIPT,
+            2,
+            self.received_keys,
             SUCCESSFUL_SENDS_HASH,
             idempotency_key,
-            1,
         )
 
         if created:
             logger.info(
-                "Provider delivery successful | notification_id=%s | recipient=%s",
+                "Provider delivery successful | "
+                "provider=%s | channel=%s | "
+                "notification_id=%s",
+                self.name,
+                self.channel,
                 notification.id,
-                notification.user_id,
             )
         else:
             logger.info(
-                "Provider duplicate prevented | notification_id=%s",
+                "Provider duplicate prevented | provider=%s | notification_id=%s",
+                self.name,
                 idempotency_key,
             )
 

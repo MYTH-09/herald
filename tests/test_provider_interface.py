@@ -10,7 +10,7 @@ from app.providers.base import (
     ProviderResult,
 )
 from app.providers.execution import send_with_timeout
-from app.providers.fake_email import FakeEmailProvider
+from app.providers.fake import FakeProvider
 
 
 def create_notification(
@@ -35,8 +35,9 @@ def create_notification(
 
 
 def test_provider_name_and_channel():
-    provider = FakeEmailProvider(
+    provider = FakeProvider(
         name="email_primary",
+        channel="email",
     )
 
     assert provider.name == "email_primary"
@@ -50,12 +51,13 @@ async def test_provider_rejects_unsupported_channel(
     redis_mock = AsyncMock()
 
     monkeypatch.setattr(
-        "app.providers.fake_email.redis_client",
+        "app.providers.fake.redis_client",
         redis_mock,
     )
 
-    provider = FakeEmailProvider(
+    provider = FakeProvider(
         name="email_primary",
+        channel="email",
     )
 
     notification = create_notification(
@@ -71,7 +73,8 @@ async def test_provider_rejects_unsupported_channel(
 
     # Unsupported notifications should not
     # reach the simulated delivery operation.
-    redis_mock.hsetnx.assert_not_awaited()
+    redis_mock.eval.assert_not_awaited()
+    redis_mock.hget.assert_not_awaited()
 
 
 @pytest.mark.asyncio

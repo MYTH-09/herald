@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict
 
 class NotificationRequest(BaseModel):
     user_id: str
-    channel: Literal["email", "sms", "push", "webhook"]
+    channel: Literal["email", "sms", "push"]
     priority: Literal["high", "normal", "low"] = "normal"
     template: str | None = None
     payload: dict

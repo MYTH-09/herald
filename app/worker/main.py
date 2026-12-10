@@ -18,8 +18,9 @@ from app.core.config import (
 from app.core.db import AsyncSessionLocal, engine
 from app.core.models import DeliveryAttempt, Notification
 from app.core.redis import redis_client
+from app.providers.base import ProviderResult
 from app.providers.execution import send_with_timeout
-from app.providers.fake_email import FakeEmailProvider
+from app.providers.registry import get_providers
 from app.worker.backoff import calculate_backoff
 from app.worker.classification import classify_outcome
 from app.worker.reaper import reclaim_messages
@@ -32,12 +33,6 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 CONSUMER_NAME = socket.gethostname()
-
-provider = FakeEmailProvider(
-    name="email_primary",
-    failure_rate=0.0,
-    latency_ms=100,
-)
 
 
 async def create_consumer_group():
@@ -118,11 +113,26 @@ async def process_message(
         return
 
     # 2. Call the provider
-    result = await send_with_timeout(
-        provider=provider,
-        notification=notification,
-        idempotency_key=str(notification.id),
-    )
+
+    providers = get_providers(notification.channel)
+
+    if not providers:
+        provider_name = "unconfigured"
+
+        result = ProviderResult(
+            outcome="permanent_error",
+            latency_ms=0,
+            error=(f"No provider configured for channel {notification.channel}"),
+        )
+    else:
+        provider = providers[0]
+        provider_name = provider.name
+
+        result = await send_with_timeout(
+            provider=provider,
+            notification=notification,
+            idempotency_key=str(notification.id),
+        )
 
     action = classify_outcome(result.outcome)
 
@@ -131,7 +141,7 @@ async def process_message(
         attempt = DeliveryAttempt(
             notification_id=notification.id,
             attempt_no=notification.attempts,
-            provider=provider.name,
+            provider=provider_name,
             outcome=result.outcome,
             error=result.error,
             latency_ms=result.latency_ms,
@@ -199,7 +209,7 @@ async def process_message(
         "outcome=%s | status=%s | latency=%sms",
         notification.id,
         notification.attempts,
-        provider.name,
+        provider_name,
         result.outcome,
         new_status,
         result.latency_ms,

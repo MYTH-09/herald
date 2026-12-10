@@ -9,7 +9,7 @@ from app.core.config import (
     SUCCESSFUL_SENDS_HASH,
 )
 from app.core.models import Notification
-from app.providers.fake_email import FakeEmailProvider
+from app.providers.fake import FakeProvider
 
 
 @pytest.fixture
@@ -20,7 +20,7 @@ async def provider_redis(monkeypatch):
     )
 
     monkeypatch.setattr(
-        "app.providers.fake_email.redis_client",
+        "app.providers.fake.redis_client",
         client,
     )
 
@@ -32,8 +32,9 @@ async def provider_redis(monkeypatch):
 
 @pytest.mark.integration
 async def test_provider_duplicate_requests(provider_redis):
-    provider = FakeEmailProvider(
+    provider = FakeProvider(
         name=f"test_{uuid.uuid4()}",
+        channel="email",
         failure_rate=0,
         latency_ms=0,
     )
@@ -66,8 +67,9 @@ async def test_provider_duplicate_requests(provider_redis):
 
 @pytest.mark.integration
 async def test_concurrent_provider_requests(provider_redis):
-    provider = FakeEmailProvider(
+    provider = FakeProvider(
         name=f"test_{uuid.uuid4()}",
+        channel="email",
         failure_rate=0,
         latency_ms=100,
     )
@@ -106,8 +108,9 @@ async def test_concurrent_provider_requests(provider_redis):
 async def test_failed_delivery_does_not_reserve_key(
     provider_redis,
 ):
-    provider = FakeEmailProvider(
+    provider = FakeProvider(
         name=f"test_{uuid.uuid4()}",
+        channel="email",
         failure_rate=1,
         latency_ms=0,
     )

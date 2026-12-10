@@ -3,12 +3,7 @@ from typing import Literal, Protocol
 
 from app.core.models import Notification
 
-ProviderChannel = Literal[
-    "email",
-    "sms",
-    "push",
-    "webhook",
-]
+ProviderChannel = Literal["email", "sms", "push"]
 
 ProviderOutcome = Literal[
     "success",

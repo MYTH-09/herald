@@ -14,6 +14,7 @@ from app.providers.base import ProviderOutcome
 from app.providers.breaker_scripts import (
     ALLOW_SCRIPT,
     RECORD_RESULT_SCRIPT,
+    SNAPSHOT_SCRIPT,
 )
 
 
@@ -22,6 +23,17 @@ class BreakerPermit:
     allowed: bool
     generation: int
     probe_token: str | None = None
+
+
+@dataclass(frozen=True)
+class BreakerSnapshot:
+    state: str
+    generation: int
+    opened_at_ms: int | None
+    failure_count: int
+    cooldown_remaining_ms: int
+    probe_in_flight: bool
+    probe_remaining_ms: int
 
 
 class CircuitBreaker:
@@ -158,3 +170,34 @@ class CircuitBreaker:
         )
 
         return state or "closed"
+
+    async def get_snapshot(self) -> BreakerSnapshot:
+        result = await redis_client.eval(
+            SNAPSHOT_SCRIPT,
+            2,
+            self.state_key,
+            self.failures_key,
+            self._clock_argument(),
+            self.window_ms,
+            self.cooldown_ms,
+        )
+
+        (
+            state,
+            generation,
+            opened_at,
+            failure_count,
+            cooldown_remaining,
+            probe_in_flight,
+            probe_remaining,
+        ) = result
+
+        return BreakerSnapshot(
+            state=state,
+            generation=int(generation),
+            opened_at_ms=(int(opened_at) if opened_at else None),
+            failure_count=int(failure_count),
+            cooldown_remaining_ms=int(cooldown_remaining),
+            probe_in_flight=bool(probe_in_flight),
+            probe_remaining_ms=int(probe_remaining),
+        )

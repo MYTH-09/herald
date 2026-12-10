@@ -374,3 +374,116 @@ async def test_breakers_are_provider_specific(
             secondary.state_key,
             secondary.failures_key,
         )
+
+
+async def test_initial_snapshot(breaker):
+    snapshot = await breaker.get_snapshot()
+
+    assert snapshot.state == "closed"
+    assert snapshot.generation == 0
+    assert snapshot.failure_count == 0
+    assert snapshot.opened_at_ms is None
+    assert snapshot.cooldown_remaining_ms == 0
+    assert snapshot.probe_in_flight is False
+    assert snapshot.probe_remaining_ms == 0
+
+
+async def test_snapshot_counts_recent_failures(
+    breaker,
+    clock,
+):
+    await record_failures(breaker, 2)
+
+    clock.advance(5_000)
+
+    await record_failures(breaker, 1)
+
+    snapshot = await breaker.get_snapshot()
+
+    assert snapshot.failure_count == 3
+
+    clock.advance(5_001)
+
+    snapshot = await breaker.get_snapshot()
+
+    assert snapshot.failure_count == 1
+    assert snapshot.state == "closed"
+
+
+async def test_open_snapshot_cooldown(
+    breaker,
+    clock,
+):
+    await open_breaker(breaker)
+
+    clock.advance(2_000)
+
+    snapshot = await breaker.get_snapshot()
+
+    assert snapshot.state == "open"
+    assert snapshot.cooldown_remaining_ms == 3_000
+    assert snapshot.probe_in_flight is False
+
+
+async def test_snapshot_does_not_acquire_probe(
+    breaker,
+    clock,
+):
+    await open_breaker(breaker)
+
+    clock.advance(5_000)
+
+    snapshot = await breaker.get_snapshot()
+
+    assert snapshot.state == "open"
+    assert snapshot.cooldown_remaining_ms == 0
+    assert snapshot.probe_in_flight is False
+
+    assert await breaker.get_state() == "open"
+
+    permit = await breaker.allow()
+
+    assert permit.allowed
+    assert permit.probe_token is not None
+
+
+async def test_half_open_snapshot(
+    breaker,
+    clock,
+):
+    await open_breaker(breaker)
+
+    clock.advance(5_000)
+
+    permit = await breaker.allow()
+
+    assert permit.allowed
+
+    clock.advance(1_000)
+
+    snapshot = await breaker.get_snapshot()
+
+    assert snapshot.state == "half-open"
+    assert snapshot.probe_in_flight is True
+    assert snapshot.probe_remaining_ms == 4_000
+
+
+async def test_expired_probe_snapshot(
+    breaker,
+    clock,
+):
+    await open_breaker(breaker)
+
+    clock.advance(5_000)
+
+    permit = await breaker.allow()
+
+    assert permit.allowed
+
+    clock.advance(5_000)
+
+    snapshot = await breaker.get_snapshot()
+
+    assert snapshot.state == "half-open"
+    assert snapshot.probe_in_flight is False
+    assert snapshot.probe_remaining_ms == 0

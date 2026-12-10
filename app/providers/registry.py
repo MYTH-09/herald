@@ -42,3 +42,9 @@ PROVIDER_REGISTRY = build_registry()
 
 def get_providers(channel: str) -> list[Provider]:
     return list(PROVIDER_REGISTRY.get(channel, []))
+
+
+def get_all_providers() -> list[Provider]:
+    return [
+        provider for providers in PROVIDER_REGISTRY.values() for provider in providers
+    ]

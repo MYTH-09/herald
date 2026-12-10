@@ -193,3 +193,72 @@ end
 return 1
 """
 )
+
+
+SNAPSHOT_SCRIPT = (
+    CLOCK_SCRIPT
+    + """
+local key = KEYS[1]
+local failures_key = KEYS[2]
+
+local window = tonumber(ARGV[2])
+local cooldown = tonumber(ARGV[3])
+
+local state = redis.call(
+    "HGET", key, "state"
+) or "closed"
+
+local generation = tonumber(
+    redis.call("HGET", key, "generation") or "0"
+)
+
+local opened_at = tonumber(
+    redis.call("HGET", key, "opened_at") or "0"
+)
+
+local probe_deadline = tonumber(
+    redis.call("HGET", key, "probe_deadline") or "0"
+)
+
+local probe_token = redis.call(
+    "HGET", key, "probe_token"
+) or ""
+
+local failure_count = redis.call(
+    "ZCOUNT",
+    failures_key,
+    "(" .. tostring(now - window),
+    now
+)
+
+local cooldown_remaining = 0
+
+if state == "open" then
+    cooldown_remaining = math.max(
+        0,
+        cooldown - (now - opened_at)
+    )
+end
+
+local probe_remaining = 0
+local probe_in_flight = 0
+
+if state == "half-open"
+    and probe_token ~= ""
+    and probe_deadline > now then
+
+    probe_in_flight = 1
+    probe_remaining = probe_deadline - now
+end
+
+return {
+    state,
+    generation,
+    opened_at,
+    failure_count,
+    cooldown_remaining,
+    probe_in_flight,
+    probe_remaining
+}
+"""
+)

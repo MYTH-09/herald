@@ -55,3 +55,18 @@ class DeadLetterListResponse(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class ProviderDebugResponse(BaseModel):
+    name: str
+    channel: str
+    state: Literal["closed", "open", "half-open"]
+
+    generation: int
+    failure_count: int
+
+    opened_at_ms: int | None
+    cooldown_remaining_ms: int
+
+    probe_in_flight: bool
+    probe_remaining_ms: int

@@ -122,7 +122,7 @@ async def get_notification(id: uuid.UUID):
             select(DeliveryAttempt)
             .where(DeliveryAttempt.notification_id == id)
             .order_by(
-                DeliveryAttempt.attempt_no,
+                DeliveryAttempt.created_at,
                 DeliveryAttempt.id,
             )
         )
@@ -140,3 +140,42 @@ async def get_notification(id: uuid.UUID):
                 for attempt in delivery_attempts
             ],
         )
+
+
+@router.post(
+    "/{id}/retry",
+    response_model=NotificationResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def retry_notification(id: uuid.UUID):
+    async with AsyncSessionLocal() as session:
+        async with session.begin():
+            query = select(Notification).where(Notification.id == id).with_for_update()
+
+            result = await session.execute(query)
+            notification = result.scalar_one_or_none()
+
+            if notification is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Notification not found",
+                )
+
+            if notification.status != "dead":
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Only dead notifications can be retried",
+                )
+
+            notification.status = "accepted"
+            notification.attempts = 0
+            notification.delivered_at = None
+
+            outbox = Outbox(
+                notification_id=notification.id,
+                published_at=None,
+            )
+
+            session.add(outbox)
+
+    return NotificationResponse(id=id)

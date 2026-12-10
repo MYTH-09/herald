@@ -35,3 +35,23 @@ class NotificationStatusResponse(BaseModel):
     attempts: int
     delivered_at: datetime | None
     delivery_attempts: list[DeliveryAttemptResponse]
+
+
+class DeadLetterResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    client_id: str
+    user_id: str
+    channel: str
+    priority: str
+    status: str
+    attempts: int
+    created_at: datetime
+
+
+class DeadLetterListResponse(BaseModel):
+    items: list[DeadLetterResponse]
+    total: int
+    limit: int
+    offset: int

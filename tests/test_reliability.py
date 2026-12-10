@@ -81,47 +81,6 @@ def compose(*args):
     return result.stdout
 
 
-@pytest.fixture
-def client():
-    with httpx.Client(
-        base_url=BASE_URL,
-        timeout=5.0,
-    ) as http_client:
-        yield http_client
-
-
-def create_headers():
-    return {
-        "Idempotency-Key": str(uuid.uuid4()),
-        "X-Client-Id": "reliability_test",
-    }
-
-
-def create_payload():
-    return {
-        "user_id": "test_user",
-        "channel": "email",
-        "priority": "normal",
-        "payload": {
-            "to": "test@example.com",
-            "subject": "Reliability Test",
-            "body": "Testing Herald reliability.",
-        },
-    }
-
-
-def create_notification(client):
-    response = client.post(
-        "/v1/notifications",
-        headers=create_headers(),
-        json=create_payload(),
-    )
-
-    assert response.status_code == 202, response.text
-
-    return response.json()["id"]
-
-
 async def _query_database(query, params):
     engine = create_async_engine(DATABASE_URL)
 

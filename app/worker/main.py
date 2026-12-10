@@ -12,6 +12,7 @@ from app.core.config import (
     CONSUMER_GROUP,
     DELAYED_KEY,
     MAX_ATTEMPTS,
+    REAPER_POLL_INTERVAL,
     STREAM_NAME,
 )
 from app.core.db import AsyncSessionLocal, engine
@@ -21,6 +22,7 @@ from app.providers.execution import send_with_timeout
 from app.providers.fake_email import FakeEmailProvider
 from app.worker.backoff import calculate_backoff
 from app.worker.classification import classify_outcome
+from app.worker.reaper import reclaim_messages
 
 logging.basicConfig(
     level=logging.INFO,
@@ -54,41 +56,53 @@ async def create_consumer_group():
             raise
 
 
-async def claim_notification(notification_id: uuid.UUID):
+async def claim_notification(
+    notification_id: uuid.UUID,
+    reclaimed: bool = False,
+):
     async with AsyncSessionLocal() as session:
         async with session.begin():
             lock_query = (
-                select(Notification.id)
+                select(Notification)
                 .where(Notification.id == notification_id)
                 .with_for_update()
             )
 
-            await session.execute(lock_query)
-
-            query = (
-                update(Notification)
-                .where(
-                    Notification.id == notification_id,
-                    Notification.status.in_(["queued", "retrying"]),
-                )
-                .values(
-                    status="sending",
-                    attempts=Notification.attempts + 1,
-                )
-                .returning(Notification)
-            )
-
-            result = await session.execute(query)
+            result = await session.execute(lock_query)
             notification = result.scalar_one_or_none()
+
+            if notification is None:
+                return None
+
+            allowed_statuses = {"queued", "retrying"}
+
+            if reclaimed:
+                allowed_statuses.add("sending")
+
+            if notification.status not in allowed_statuses:
+                return None
+
+            if notification.attempts >= MAX_ATTEMPTS:
+                notification.status = "dead"
+                return None
+
+            notification.status = "sending"
+            notification.attempts += 1
 
         return notification
 
 
-async def process_message(message_id: str, fields: dict):
+async def process_message(
+    message_id: str,
+    fields: dict,
+    reclaimed: bool = False,
+):
     notification_id = uuid.UUID(fields["notification_id"])
 
-    # 1. Claim the notification atomically
-    notification = await claim_notification(notification_id)
+    notification = await claim_notification(
+        notification_id,
+        reclaimed=reclaimed,
+    )
 
     if notification is None:
         await redis_client.xack(
@@ -198,19 +212,54 @@ async def main():
 
         logger.info("Worker started: %s", CONSUMER_NAME)
 
+        reaper_cursor = "0-0"
+        next_reaper_run = 0.0
+
         while True:
+            # Periodically recover abandoned messages.
+            if time.monotonic() >= next_reaper_run:
+                try:
+                    reaper_cursor, reclaimed_messages = await reclaim_messages(
+                        consumer_name=CONSUMER_NAME,
+                        cursor=reaper_cursor,
+                    )
+
+                    for message_id, fields in reclaimed_messages:
+                        try:
+                            await process_message(
+                                message_id,
+                                fields,
+                                reclaimed=True,
+                            )
+
+                        except Exception:
+                            logger.exception(
+                                "Reclaimed message processing failed: %s",
+                                message_id,
+                            )
+
+                except Exception:
+                    logger.exception("Reaper execution failed")
+
+                next_reaper_run = time.monotonic() + REAPER_POLL_INTERVAL
+
+            # Continue processing new messages.
             messages = await redis_client.xreadgroup(
                 groupname=CONSUMER_GROUP,
                 consumername=CONSUMER_NAME,
                 streams={STREAM_NAME: ">"},
-                count=10,
-                block=2000,
+                count=1,
+                block=1000,
             )
 
             for _, entries in messages:
                 for message_id, fields in entries:
                     try:
-                        await process_message(message_id, fields)
+                        await process_message(
+                            message_id,
+                            fields,
+                        )
+
                     except Exception:
                         logger.exception(
                             "notification_id=%s | message_id=%s | processing failed",

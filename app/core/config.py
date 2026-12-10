@@ -85,3 +85,14 @@ PROVIDER_CONFIG = {
         },
     ],
 }
+
+
+# Circuit breaker configuration
+
+BREAKER_FAILURE_THRESHOLD = 5
+
+BREAKER_WINDOW_MS = 10_000
+
+BREAKER_COOLDOWN_MS = 5_000
+
+BREAKER_PROBE_TIMEOUT_MS = 5_000

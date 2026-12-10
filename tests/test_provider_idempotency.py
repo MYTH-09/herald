@@ -8,6 +8,7 @@ from app.core.config import (
     REDIS_URL,
     SUCCESSFUL_SENDS_HASH,
 )
+from app.core.models import Notification
 from app.providers.fake_email import FakeEmailProvider
 
 
@@ -38,11 +39,12 @@ async def test_provider_duplicate_requests(provider_redis):
     )
 
     key = str(uuid.uuid4())
+    notification = create_test_notification(key)
 
     try:
         for _ in range(3):
             result = await provider.send(
-                payload={},
+                notification=notification,
                 idempotency_key=key,
             )
 
@@ -71,12 +73,13 @@ async def test_concurrent_provider_requests(provider_redis):
     )
 
     key = str(uuid.uuid4())
+    notification = create_test_notification(key)
 
     try:
         results = await asyncio.gather(
             *[
                 provider.send(
-                    payload={},
+                    notification=notification,
                     idempotency_key=key,
                 )
                 for _ in range(10)
@@ -110,10 +113,11 @@ async def test_failed_delivery_does_not_reserve_key(
     )
 
     key = str(uuid.uuid4())
+    notification = create_test_notification(key)
 
     try:
         result = await provider.send(
-            payload={},
+            notification=notification,
             idempotency_key=key,
         )
 
@@ -133,7 +137,7 @@ async def test_failed_delivery_does_not_reserve_key(
         )
 
         result = await provider.send(
-            payload={},
+            notification=notification,
             idempotency_key=key,
         )
 
@@ -155,3 +159,24 @@ async def test_failed_delivery_does_not_reserve_key(
         await provider_redis.delete(
             provider.config_key,
         )
+
+
+def create_test_notification(
+    notification_id: str,
+) -> Notification:
+    return Notification(
+        id=uuid.UUID(notification_id),
+        client_id="provider_test",
+        idempotency_key=notification_id,
+        request_hash=uuid.uuid4().hex,
+        user_id="test_user",
+        channel="email",
+        priority="normal",
+        payload={
+            "to": "test@example.com",
+            "subject": "Provider Test",
+            "body": "Testing provider behaviour.",
+        },
+        status="sending",
+        attempts=1,
+    )

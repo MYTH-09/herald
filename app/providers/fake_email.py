@@ -8,8 +8,12 @@ from app.core.config import (
     PROVIDER_CONFIG_PREFIX,
     SUCCESSFUL_SENDS_HASH,
 )
+from app.core.models import Notification
 from app.core.redis import redis_client
-from app.providers.base import ProviderResult
+from app.providers.base import (
+    ProviderChannel,
+    ProviderResult,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +37,8 @@ class ProviderSettings:
 
 
 class FakeEmailProvider:
+    channel: ProviderChannel = "email"
+
     def __init__(
         self,
         name: str = "fake_email",
@@ -85,7 +91,7 @@ class FakeEmailProvider:
 
     async def send(
         self,
-        payload: dict,
+        notification: Notification,
         idempotency_key: str,
     ) -> ProviderResult:
         start = time.perf_counter()
@@ -93,7 +99,16 @@ class FakeEmailProvider:
         def elapsed_ms():
             return int((time.perf_counter() - start) * 1000)
 
-        # Check whether this notification was already sent.
+        if notification.channel != self.channel:
+            return ProviderResult(
+                outcome="permanent_error",
+                latency_ms=elapsed_ms(),
+                error=(
+                    f"Provider {self.name} does not support channel"
+                    f"{notification.channel}"
+                ),
+            )
+
         existing = await redis_client.hget(
             SUCCESSFUL_SENDS_HASH,
             idempotency_key,
@@ -114,7 +129,6 @@ class FakeEmailProvider:
 
         await asyncio.sleep(settings.latency_ms / 1000)
 
-        # Simulate provider outage.
         if settings.outage:
             return ProviderResult(
                 outcome="retryable_error",
@@ -122,7 +136,6 @@ class FakeEmailProvider:
                 latency_ms=elapsed_ms(),
             )
 
-        # Simulate permanent failure.
         if random.random() < settings.permanent_rate:
             return ProviderResult(
                 outcome="permanent_error",
@@ -130,7 +143,6 @@ class FakeEmailProvider:
                 latency_ms=elapsed_ms(),
             )
 
-        # Simulate retryable failure.
         if random.random() < settings.failure_rate:
             return ProviderResult(
                 outcome="retryable_error",
@@ -138,7 +150,6 @@ class FakeEmailProvider:
                 latency_ms=elapsed_ms(),
             )
 
-        # Atomically perform the simulated delivery.
         created = await redis_client.hsetnx(
             SUCCESSFUL_SENDS_HASH,
             idempotency_key,
@@ -147,10 +158,10 @@ class FakeEmailProvider:
 
         if created:
             logger.info(
-                "Provider delivery successful | notification_id=%s",
-                idempotency_key,
+                "Provider delivery successful | notification_id=%s | recipient=%s",
+                notification.id,
+                notification.user_id,
             )
-
         else:
             logger.info(
                 "Provider duplicate prevented | notification_id=%s",

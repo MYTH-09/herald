@@ -10,6 +10,7 @@ from app.worker.classification import classify_outcome
         ("retryable_error", "retry"),
         ("timeout", "retry"),
         ("permanent_error", "dead"),
+        ("circuit_open", "retry"),
     ],
 )
 def test_classify_outcome(outcome, expected_action):

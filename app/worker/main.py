@@ -120,7 +120,7 @@ async def process_message(
     # 2. Call the provider
     result = await send_with_timeout(
         provider=provider,
-        payload=notification.payload,
+        notification=notification,
         idempotency_key=str(notification.id),
     )
 

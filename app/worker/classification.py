@@ -16,7 +16,7 @@ def classify_outcome(
         case "success":
             return "complete"
 
-        case "retryable_error" | "timeout":
+        case "retryable_error" | "timeout" | "circuit_open":
             return "retry"
 
         case "permanent_error":

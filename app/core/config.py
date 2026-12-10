@@ -30,7 +30,8 @@ OUTBOX_ERROR_INTERVAL = 1.0
 PROVIDER_CONFIG_PREFIX = "herald:provider"
 PROVIDER_TIMEOUT_SECONDS = 3.0
 
-
+# Delay Queue configuration
 BASE_SECONDS = 1.0
 CAP_SECONDS = 30.0
 MAX_ATTEMPTS = 5
+DELAYED_KEY = "herald:delayed"

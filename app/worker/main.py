@@ -3,17 +3,25 @@ import logging
 import socket
 import uuid
 from datetime import UTC, datetime
+import time
 
 from redis.exceptions import ResponseError
 from sqlalchemy import select, update
 
-from app.core.config import CONSUMER_GROUP, STREAM_NAME
+from app.core.config import (
+    CONSUMER_GROUP,
+    DELAYED_KEY,
+    MAX_ATTEMPTS,
+    STREAM_NAME,
+)
 from app.core.db import AsyncSessionLocal, engine
 from app.core.models import DeliveryAttempt, Notification
 from app.core.redis import redis_client
 from app.providers.execution import send_with_timeout
 from app.providers.fake_email import FakeEmailProvider
 from app.worker.classification import classify_outcome
+from app.worker.backoff import calculate_backoff
+
 
 logging.basicConfig(
     level=logging.INFO,
@@ -77,10 +85,11 @@ async def claim_notification(notification_id: uuid.UUID):
         return notification
 
 
+
 async def process_message(message_id: str, fields: dict):
     notification_id = uuid.UUID(fields["notification_id"])
 
-    # Claim the notification atomically
+    # 1. Claim the notification atomically
     notification = await claim_notification(notification_id)
 
     if notification is None:
@@ -96,7 +105,7 @@ async def process_message(message_id: str, fields: dict):
         )
         return
 
-    # Call the provider
+    # 2. Call the provider
     result = await send_with_timeout(
         provider=provider,
         payload=notification.payload,
@@ -105,7 +114,7 @@ async def process_message(message_id: str, fields: dict):
 
     action = classify_outcome(result.outcome)
 
-    # Record the result in PostgreSQL
+    # 3. Record the result in PostgreSQL
     async with AsyncSessionLocal() as session:
         attempt = DeliveryAttempt(
             notification_id=notification.id,
@@ -117,14 +126,19 @@ async def process_message(message_id: str, fields: dict):
         )
 
         session.add(attempt)
+        await session.flush()
 
         if action == "complete":
             new_status = "delivered"
             delivered_at = datetime.now(UTC)
 
         elif action == "retry":
-            new_status = "retrying"
             delivered_at = None
+
+            if notification.attempts >= MAX_ATTEMPTS:
+                new_status = "dead"
+            else:
+                new_status = "retrying"
 
         else:
             new_status = "dead"
@@ -142,7 +156,26 @@ async def process_message(message_id: str, fields: dict):
         await session.execute(query)
         await session.commit()
 
-    # Acknowledge only after the database commit
+    # 4. Schedule retry if eligible
+    if new_status == "retrying":
+        delay = calculate_backoff(notification.attempts)
+        retry_at = time.time() + delay
+
+        await redis_client.zadd(
+            DELAYED_KEY,
+            {
+                str(notification.id): retry_at,
+            },
+        )
+
+        logger.info(
+            "notification_id=%s | retry_in=%.3fs | retry_at=%.3f",
+            notification.id,
+            delay,
+            retry_at,
+        )
+
+    # 5. Acknowledge only after persistence and scheduling
     await redis_client.xack(
         STREAM_NAME,
         CONSUMER_GROUP,
@@ -159,6 +192,7 @@ async def process_message(message_id: str, fields: dict):
         new_status,
         result.latency_ms,
     )
+
 
 
 async def main():

@@ -13,6 +13,7 @@ from app.core.config import (
     BASE_SECONDS,
     CAP_SECONDS,
     MAX_ATTEMPTS,
+    PROVIDER_CONFIG_PREFIX,
     REDIS_URL,
     SUCCESSFUL_SENDS_HASH,
     VISIBILITY_TIMEOUT_MS,
@@ -25,7 +26,25 @@ BASE_URL = os.getenv(
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
-PROVIDER_CONFIG_KEY = "herald:provider:email_primary:config"
+EMAIL_PROVIDERS = ("email_primary", "email_secondary")
+
+
+def provider_config_key(provider_name):
+    return f"{PROVIDER_CONFIG_PREFIX}:{provider_name}:config"
+
+
+def reset_provider_breakers(
+    redis_connection,
+    providers=EMAIL_PROVIDERS,
+):
+    keys = []
+
+    for provider_name in providers:
+        breaker_key = f"{PROVIDER_CONFIG_PREFIX}:{provider_name}:breaker"
+        keys.extend((breaker_key, f"{breaker_key}:failures"))
+
+    if keys:
+        redis_connection.delete(*keys)
 
 
 @pytest.fixture
@@ -52,34 +71,45 @@ def redis_connection():
 
 @pytest.fixture
 def configure_provider(redis_connection):
-    original_config = redis_connection.hgetall(PROVIDER_CONFIG_KEY)
+    original_configs = {
+        provider_name: redis_connection.hgetall(provider_config_key(provider_name))
+        for provider_name in EMAIL_PROVIDERS
+    }
+
+    reset_provider_breakers(redis_connection)
 
     def configure(
         failure_rate=0,
         permanent_rate=0,
         latency_ms=100,
         outage=0,
+        providers=EMAIL_PROVIDERS,
     ):
-        redis_connection.hset(
-            PROVIDER_CONFIG_KEY,
-            mapping={
-                "failure_rate": failure_rate,
-                "permanent_rate": permanent_rate,
-                "latency_ms": latency_ms,
-                "outage": outage,
-            },
-        )
+        for provider_name in providers:
+            redis_connection.hset(
+                provider_config_key(provider_name),
+                mapping={
+                    "failure_rate": failure_rate,
+                    "permanent_rate": permanent_rate,
+                    "latency_ms": latency_ms,
+                    "outage": outage,
+                },
+            )
 
     try:
         yield configure
     finally:
-        redis_connection.delete(PROVIDER_CONFIG_KEY)
+        for provider_name, original_config in original_configs.items():
+            config_key = provider_config_key(provider_name)
+            redis_connection.delete(config_key)
 
-        if original_config:
-            redis_connection.hset(
-                PROVIDER_CONFIG_KEY,
-                mapping=original_config,
-            )
+            if original_config:
+                redis_connection.hset(
+                    config_key,
+                    mapping=original_config,
+                )
+
+        reset_provider_breakers(redis_connection)
 
 
 def compose(*args):
@@ -225,8 +255,9 @@ def test_worker_killed_mid_send(
             == 0
         )
 
-        # Restore a healthy provider.
+        # Restore a healthy provider and reset breaker state.
         configure_provider(latency_ms=100)
+        reset_provider_breakers(redis_connection)
 
         # Start a replacement worker.
         compose(
@@ -263,6 +294,7 @@ def test_worker_killed_mid_send(
 
     finally:
         configure_provider(latency_ms=100)
+        reset_provider_breakers(redis_connection)
 
         compose("up", "-d", "worker")
 
@@ -277,6 +309,7 @@ def test_poison_message(
         failure_rate=1,
         permanent_rate=0,
         latency_ms=100,
+        outage=0,
     )
 
     notification_id = create_notification(client)
@@ -300,13 +333,16 @@ def test_poison_message(
 
     history = notification["delivery_attempts"]
 
-    assert len(history) == MAX_ATTEMPTS
+    # Each notification claim can try both email_primary and email_secondary.
+    assert MAX_ATTEMPTS <= len(history) <= MAX_ATTEMPTS * len(EMAIL_PROVIDERS)
 
-    assert [attempt["attempt_no"] for attempt in history] == list(
-        range(1, MAX_ATTEMPTS + 1)
+    attempt_numbers = sorted({attempt["attempt_no"] for attempt in history})
+    assert attempt_numbers == list(range(1, MAX_ATTEMPTS + 1))
+
+    assert all(
+        attempt["outcome"] in {"retryable_error", "circuit_open"} for attempt in history
     )
-
-    assert all(attempt["outcome"] == "retryable_error" for attempt in history)
+    assert any(attempt["outcome"] == "retryable_error" for attempt in history)
 
     assert notification["delivered_at"] is None
 
@@ -318,11 +354,21 @@ def test_poison_message(
         == 0
     )
 
-    # Inspect the observed gaps between attempts.
-    for index in range(1, len(history)):
-        previous = datetime.fromisoformat(history[index - 1]["created_at"])
+    # Inspect the observed gaps between notification claims.
+    attempt_timestamps = {}
+    for attempt in history:
+        attempt_no = attempt["attempt_no"]
+        created_at = datetime.fromisoformat(attempt["created_at"])
 
-        current = datetime.fromisoformat(history[index]["created_at"])
+        if (
+            attempt_no not in attempt_timestamps
+            or created_at < attempt_timestamps[attempt_no]
+        ):
+            attempt_timestamps[attempt_no] = created_at
+
+    for index in range(1, MAX_ATTEMPTS):
+        previous = attempt_timestamps[index]
+        current = attempt_timestamps[index + 1]
 
         gap = (current - previous).total_seconds()
 
@@ -422,12 +468,14 @@ def test_manual_retry(
         == 0
     )
 
-    # Fix the underlying provider problem.
+    # Fix the underlying provider problem and ensure breakers are closed.
     configure_provider(
         failure_rate=0,
         permanent_rate=0,
         latency_ms=100,
+        outage=0,
     )
+    reset_provider_breakers(redis_connection)
 
     response = client.post(f"/v1/notifications/{notification_id}/retry")
 

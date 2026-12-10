@@ -63,7 +63,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://myapp_user:myapp_password@postgres:5432/myapp_db
       REDIS_URL: redis://redis:6379/0
       PYTHONUNBUFFERED: "1"
-      VISIBILITY_TIMEOUT_MS: "10000"
+      VISIBILITY_TIMEOUT_MS: "30000"
 
   relay:
     build: .

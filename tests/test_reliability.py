@@ -7,10 +7,16 @@ from pathlib import Path
 
 import httpx
 import pytest
+from redis import Redis
+from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.core.config import DATABASE_URL
+from app.core.config import (
+    DATABASE_URL,
+    PROVIDER_CONFIG_PREFIX,
+    REDIS_URL,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -248,9 +254,34 @@ def test_duplicate_request_creates_one_outbox_row(client):
     assert len(outbox) == 1
 
 
+@pytest.fixture
+def healthy_providers():
+    keys = []
+    for provider_name in ("email_primary", "email_secondary"):
+        prefix = f"{PROVIDER_CONFIG_PREFIX}:{provider_name}"
+        keys.extend(
+            (
+                f"{prefix}:config",
+                f"{prefix}:breaker",
+                f"{prefix}:breaker:failures",
+            )
+        )
+
+    connection = Redis.from_url(REDIS_URL, decode_responses=True)
+    try:
+        connection.delete(*keys)
+        yield
+    finally:
+        try:
+            connection.delete(*keys)
+        except RedisError:
+            pass
+        connection.close()
+
+
 @pytest.mark.integration
 @pytest.mark.chaos
-def test_notification_survives_api_crash(client):
+def test_notification_survives_api_crash(client, healthy_providers):
     try:
         # Prevent publication to Redis
         compose("stop", "relay")
@@ -315,7 +346,7 @@ def test_notification_survives_api_crash(client):
 
 @pytest.mark.integration
 @pytest.mark.chaos
-def test_redis_outage_and_recovery(client):
+def test_redis_outage_and_recovery(client, healthy_providers):
     notification_ids = []
     number_of_notifications = 10
 

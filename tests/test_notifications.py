@@ -6,6 +6,9 @@ from threading import Barrier
 
 import httpx
 import pytest
+from redis import Redis
+
+from app.core.config import PROVIDER_CONFIG_PREFIX, REDIS_URL
 
 BASE_URL = os.getenv(
     "TEST_BASE_URL",
@@ -42,8 +45,30 @@ def create_payload():
     }
 
 
+@pytest.fixture
+def healthy_providers():
+    keys = []
+    for provider_name in ("email_primary", "email_secondary"):
+        prefix = f"{PROVIDER_CONFIG_PREFIX}:{provider_name}"
+        keys.extend(
+            (
+                f"{prefix}:config",
+                f"{prefix}:breaker",
+                f"{prefix}:breaker:failures",
+            )
+        )
+
+    connection = Redis.from_url(REDIS_URL, decode_responses=True)
+    try:
+        connection.delete(*keys)
+        yield
+    finally:
+        connection.delete(*keys)
+        connection.close()
+
+
 @pytest.mark.integration
-def test_notification_is_delivered(client):
+def test_notification_is_delivered(client, healthy_providers):
     # Create a notification
     response = client.post(
         "/v1/notifications",

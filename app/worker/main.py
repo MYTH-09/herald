@@ -18,9 +18,10 @@ from app.core.config import (
 from app.core.db import AsyncSessionLocal, engine
 from app.core.models import DeliveryAttempt, Notification
 from app.core.redis import redis_client
-from app.providers.base import ProviderResult
-from app.providers.execution import send_with_timeout
-from app.providers.registry import get_providers
+from app.providers.router import (
+    ProviderAttempt,
+    ProviderRouter,
+)
 from app.worker.backoff import calculate_backoff
 from app.worker.classification import classify_outcome
 from app.worker.reaper import reclaim_messages
@@ -33,6 +34,8 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 CONSUMER_NAME = socket.gethostname()
+
+router = ProviderRouter()
 
 
 async def create_consumer_group():
@@ -87,6 +90,33 @@ async def claim_notification(
         return notification
 
 
+async def save_delivery_attempt(
+    notification: Notification,
+    attempt: ProviderAttempt,
+):
+    async with AsyncSessionLocal() as session:
+        async with session.begin():
+            delivery_attempt = DeliveryAttempt(
+                notification_id=notification.id,
+                attempt_no=notification.attempts,
+                provider=attempt.provider_name,
+                outcome=attempt.result.outcome,
+                error=attempt.result.error,
+                latency_ms=attempt.result.latency_ms,
+            )
+
+            session.add(delivery_attempt)
+
+    logger.info(
+        "notification_id=%s | attempt=%s | provider=%s | outcome=%s | latency=%sms",
+        notification.id,
+        notification.attempts,
+        attempt.provider_name,
+        attempt.result.outcome,
+        attempt.result.latency_ms,
+    )
+
+
 async def process_message(
     message_id: str,
     fields: dict,
@@ -110,77 +140,56 @@ async def process_message(
             "notification_id=%s | skipped",
             notification_id,
         )
+
         return
 
-    # 2. Call the provider
-
-    providers = get_providers(notification.channel)
-
-    if not providers:
-        provider_name = "unconfigured"
-
-        result = ProviderResult(
-            outcome="permanent_error",
-            latency_ms=0,
-            error=(f"No provider configured for channel {notification.channel}"),
-        )
-    else:
-        provider = providers[0]
-        provider_name = provider.name
-
-        result = await send_with_timeout(
-            provider=provider,
+    async def record_attempt(
+        attempt: ProviderAttempt,
+    ):
+        await save_delivery_attempt(
             notification=notification,
-            idempotency_key=str(notification.id),
+            attempt=attempt,
         )
 
-    action = classify_outcome(result.outcome)
+    routing_result = await router.route(
+        notification=notification,
+        record_attempt=record_attempt,
+    )
 
-    # 3. Record the result in PostgreSQL
-    async with AsyncSessionLocal() as session:
-        attempt = DeliveryAttempt(
-            notification_id=notification.id,
-            attempt_no=notification.attempts,
-            provider=provider_name,
-            outcome=result.outcome,
-            error=result.error,
-            latency_ms=result.latency_ms,
-        )
+    action = classify_outcome(routing_result.outcome)
 
-        session.add(attempt)
-        await session.flush()
+    if action == "complete":
+        new_status = "delivered"
+        delivered_at = datetime.now(UTC)
 
-        if action == "complete":
-            new_status = "delivered"
-            delivered_at = datetime.now(UTC)
+    elif action == "retry":
+        delivered_at = None
 
-        elif action == "retry":
-            delivered_at = None
-
-            if notification.attempts >= MAX_ATTEMPTS:
-                new_status = "dead"
-            else:
-                new_status = "retrying"
-
-        else:
+        if notification.attempts >= MAX_ATTEMPTS:
             new_status = "dead"
-            delivered_at = None
+        else:
+            new_status = "retrying"
 
-        query = (
-            update(Notification)
-            .where(Notification.id == notification.id)
-            .values(
-                status=new_status,
-                delivered_at=delivered_at,
+    else:
+        new_status = "dead"
+        delivered_at = None
+
+    async with AsyncSessionLocal() as session:
+        async with session.begin():
+            query = (
+                update(Notification)
+                .where(Notification.id == notification.id)
+                .values(
+                    status=new_status,
+                    delivered_at=delivered_at,
+                )
             )
-        )
 
-        await session.execute(query)
-        await session.commit()
+            await session.execute(query)
 
-    # 4. Schedule retry if eligible
     if new_status == "retrying":
         delay = calculate_backoff(notification.attempts)
+
         retry_at = time.time() + delay
 
         await redis_client.zadd(
@@ -197,7 +206,6 @@ async def process_message(
             retry_at,
         )
 
-    # 5. Acknowledge only after persistence and scheduling
     await redis_client.xack(
         STREAM_NAME,
         CONSUMER_GROUP,
@@ -205,14 +213,12 @@ async def process_message(
     )
 
     logger.info(
-        "notification_id=%s | attempt=%s | provider=%s | "
-        "outcome=%s | status=%s | latency=%sms",
+        "notification_id=%s | attempt=%s | final_provider=%s | outcome=%s | status=%s",
         notification.id,
         notification.attempts,
-        provider_name,
-        result.outcome,
+        routing_result.provider_name,
+        routing_result.outcome,
         new_status,
-        result.latency_ms,
     )
 
 

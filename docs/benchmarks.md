@@ -6,7 +6,41 @@ Evaluate Herald's throughput, API latency, end-to-end delivery latency, worker s
 
 ## 2. Test Environment
 
-All application services, infrastructure components and the k6 load generator run on a single laptop.
+All application services, infrastructure components and the k6 load generator run on a single laptop. No dedicated servers or cloud infrastructure were used.
+
+### Hardware
+
+| Component | Specification |
+|---|---|
+| Processor | AMD Ryzen 5 5600H |
+| Architecture | x86-64 |
+| Physical cores | 6 |
+| Logical processors | 12 |
+| Maximum CPU frequency | 4.28 GHz |
+| L3 cache | 16 MiB |
+| Usable memory | 7.1 GiB |
+| Swap capacity | 2.2 GiB |
+| Storage | 256 GB NVMe SSD (238.5 GiB) |
+| SSD model | UMIS RPJTJ256MEE1OWX |
+
+### Software
+
+| Component | Version |
+|---|---|
+| Operating system | Ubuntu 24.04.5 LTS |
+| Linux kernel | 6.8.0-138-generic |
+| Python | 3.12.3 |
+| Docker | 29.6.2 |
+| Docker Compose | 5.1.1 |
+| PostgreSQL | 16.16 |
+| Redis | 7.4.12 |
+| k6 | 2.4.0 |
+
+### Environment Limitations
+
+All components share the same CPU, memory and storage resources. Consequently, the measured throughput reflects the capacity of this particular local deployment rather than the maximum theoretical capacity of Herald.
+
+The operating system and other background applications also consume system resources. Dedicated infrastructure could produce different performance results.
 
 ### Hardware
 

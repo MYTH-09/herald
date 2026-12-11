@@ -1,3 +1,4 @@
+
 name: Herald CI
 
 on:
@@ -5,7 +6,7 @@ on:
   pull_request:
 
 jobs:
-  test-and-lint:
+  quality:
     runs-on: ubuntu-latest
 
     steps:
@@ -16,18 +17,76 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: "pip"
+          cache: pip
 
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+        run: pip install -r requirements.txt
 
-      - name: Run Ruff lint
+      - name: Ruff lint
         run: ruff check .
 
-      - name: Check code formatting
+      - name: Ruff format
         run: ruff format --check .
 
-      - name: Run tests
+      - name: Run unit tests
         run: python -m pytest -v -m "not integration"
+
+  m4-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      DATABASE_URL: postgresql+asyncpg://myapp_user:myapp_password@localhost:5432/myapp_db
+      REDIS_URL: redis://localhost:6379/0
+      API_URL: http://localhost:8000
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Start PostgreSQL and Redis
+        run: docker compose up -d --wait postgres redis
+
+      - name: Apply database migrations
+        run: alembic upgrade head
+
+      - name: Start Herald services
+        run: |
+          docker compose up -d --build \
+            api worker relay scheduler
+
+      - name: Wait for API readiness
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8000/healthz; then
+              echo "API is ready"
+              exit 0
+            fi
+
+            sleep 2
+          done
+
+          echo "API failed to become ready"
+          exit 1
+
+      - name: Run M4 acceptance tests
+        run: |
+          python -m pytest -v -s \
+            tests/test_m4_acceptance.py
+
+      - name: Print service logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Stop Herald services
+        if: always()
+        run: docker compose down -v

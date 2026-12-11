@@ -75,6 +75,8 @@ class FakeProvider:
             outage=outage,
         )
 
+        self.calls_key = f"{PROVIDER_CONFIG_PREFIX}:{self.name}:calls"
+
     async def get_settings(self) -> ProviderSettings:
         config = await redis_client.hgetall(self.config_key)
 
@@ -112,6 +114,7 @@ class FakeProvider:
         idempotency_key: str,
     ) -> ProviderResult:
         start = time.perf_counter()
+        await redis_client.incr(self.calls_key)
 
         def elapsed_ms():
             return int((time.perf_counter() - start) * 1000)

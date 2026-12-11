@@ -22,9 +22,7 @@ async def list_dead_letters(
     offset: Annotated[int, Query(ge=0)] = 0,
 ):
     async with AsyncSessionLocal() as session:
-        count_query = (
-            select(func.count()).select_from(Notification).where(Notification.status == "dead")
-        )
+        count_query = select(func.count()).select_from(Notification).where(Notification.status == "dead")
 
         total = await session.scalar(count_query)
 
@@ -43,9 +41,7 @@ async def list_dead_letters(
         notifications = result.scalars().all()
 
         return DeadLetterListResponse(
-            items=[
-                DeadLetterResponse.model_validate(notification) for notification in notifications
-            ],
+            items=[DeadLetterResponse.model_validate(notification) for notification in notifications],
             total=total or 0,
             limit=limit,
             offset=offset,

@@ -78,9 +78,7 @@ def compose(*args):
         timeout=120,
     )
 
-    assert result.returncode == 0, (
-        f"Docker Compose command failed: {args}\nSTDOUT: {result.stdout}\nSTDERR: {result.stderr}"
-    )
+    assert result.returncode == 0, f"Docker Compose command failed: {args}\nSTDOUT: {result.stdout}\nSTDERR: {result.stderr}"
 
     return result.stdout
 
@@ -129,11 +127,7 @@ def wait_for_delivery(
 
         time.sleep(0.2)
 
-    pytest.fail(
-        f"Notification {notification_id} was not delivered "
-        f"within {timeout} seconds. "
-        f"Last status: {last_status}"
-    )
+    pytest.fail(f"Notification {notification_id} was not delivered within {timeout} seconds. Last status: {last_status}")
 
 
 def wait_for_api(client, timeout=30):

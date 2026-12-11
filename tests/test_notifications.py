@@ -111,10 +111,7 @@ def test_notification_is_delivered(client, healthy_providers):
 
         time.sleep(0.2)
 
-    pytest.fail(
-        f"Notification {notification_id} was not delivered "
-        f"within 10 seconds. Last status: {last_status}"
-    )
+    pytest.fail(f"Notification {notification_id} was not delivered within 10 seconds. Last status: {last_status}")
 
 
 @pytest.mark.integration

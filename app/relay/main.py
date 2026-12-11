@@ -26,13 +26,7 @@ logger = logging.getLogger(__name__)
 async def publish_batch() -> int:
     async with AsyncSessionLocal() as session:
         async with session.begin():
-            query = (
-                select(Outbox)
-                .where(Outbox.published_at.is_(None))
-                .order_by(Outbox.id)
-                .limit(OUTBOX_BATCH_SIZE)
-                .with_for_update(skip_locked=True)
-            )
+            query = select(Outbox).where(Outbox.published_at.is_(None)).order_by(Outbox.id).limit(OUTBOX_BATCH_SIZE).with_for_update(skip_locked=True)
 
             result = await session.execute(query)
             rows = result.scalars().all()

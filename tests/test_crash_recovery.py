@@ -71,10 +71,7 @@ def redis_connection():
 
 @pytest.fixture
 def configure_provider(redis_connection):
-    original_configs = {
-        provider_name: redis_connection.hgetall(provider_config_key(provider_name))
-        for provider_name in EMAIL_PROVIDERS
-    }
+    original_configs = {provider_name: redis_connection.hgetall(provider_config_key(provider_name)) for provider_name in EMAIL_PROVIDERS}
 
     reset_provider_breakers(redis_connection)
 
@@ -121,9 +118,7 @@ def compose(*args):
         timeout=120,
     )
 
-    assert result.returncode == 0, (
-        f"Docker Compose command failed: {args}\n{result.stdout}\n{result.stderr}"
-    )
+    assert result.returncode == 0, f"Docker Compose command failed: {args}\n{result.stdout}\n{result.stderr}"
 
     return result.stdout.strip()
 
@@ -187,11 +182,7 @@ def wait_for_status(
 
         time.sleep(poll_interval)
 
-    pytest.fail(
-        f"Notification {notification_id} did not "
-        f"reach {expected_status} within {timeout}s. "
-        f"Last response: {last_result}"
-    )
+    pytest.fail(f"Notification {notification_id} did not reach {expected_status} within {timeout}s. Last response: {last_result}")
 
 
 def successful_send_count(
@@ -370,11 +361,7 @@ def test_poison_message(
             BASE_SECONDS * 2**index,
         )
 
-        print(
-            f"Attempt {index} -> {index + 1}: "
-            f"observed gap={gap:.3f}s, "
-            f"maximum backoff={upper_bound:.3f}s"
-        )
+        print(f"Attempt {index} -> {index + 1}: observed gap={gap:.3f}s, maximum backoff={upper_bound:.3f}s")
 
         assert gap >= 0
 

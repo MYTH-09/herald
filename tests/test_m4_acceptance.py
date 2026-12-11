@@ -414,9 +414,7 @@ def test_both_providers_down(
             1,
             MAX_ATTEMPTS + 1,
         ):
-            claim_attempts = [
-                attempt for attempt in attempts if attempt["attempt_no"] == attempt_no
-            ]
+            claim_attempts = [attempt for attempt in attempts if attempt["attempt_no"] == attempt_no]
 
             assert [attempt["provider"] for attempt in claim_attempts] == list(PROVIDERS)
 

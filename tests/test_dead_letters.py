@@ -76,9 +76,7 @@ async def create_test_notification(db_session_factory):
     # not entered the asynchronous delivery pipeline.
     async with db_session_factory() as session:
         await session.execute(
-            delete(Notification)
-            .where(Notification.id.in_(created_ids))
-            .where(~Notification.id.in_(select(Outbox.notification_id)))
+            delete(Notification).where(Notification.id.in_(created_ids)).where(~Notification.id.in_(select(Outbox.notification_id)))
         )
 
         await session.commit()
@@ -175,11 +173,7 @@ async def test_retry_creates_outbox_row(
     assert response.json()["id"] == str(notification_id)
 
     async with db_session_factory() as session:
-        query = (
-            select(func.count())
-            .select_from(Outbox)
-            .where(Outbox.notification_id == notification_id)
-        )
+        query = select(func.count()).select_from(Outbox).where(Outbox.notification_id == notification_id)
 
         count = await session.scalar(query)
 
@@ -211,11 +205,7 @@ async def test_concurrent_retry_requests(
     assert codes == [202, 409]
 
     async with db_session_factory() as session:
-        query = (
-            select(func.count())
-            .select_from(Outbox)
-            .where(Outbox.notification_id == notification_id)
-        )
+        query = select(func.count()).select_from(Outbox).where(Outbox.notification_id == notification_id)
 
         count = await session.scalar(query)
 

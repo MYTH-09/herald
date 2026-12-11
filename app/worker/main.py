@@ -60,9 +60,7 @@ async def claim_notification(
 ):
     async with AsyncSessionLocal() as session:
         async with session.begin():
-            lock_query = (
-                select(Notification).where(Notification.id == notification_id).with_for_update()
-            )
+            lock_query = select(Notification).where(Notification.id == notification_id).with_for_update()
 
             result = await session.execute(lock_query)
             notification = result.scalar_one_or_none()

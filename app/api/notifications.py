@@ -133,9 +133,7 @@ async def get_notification(id: uuid.UUID):
             status=notification.status,
             attempts=notification.attempts,
             delivered_at=notification.delivered_at,
-            delivery_attempts=[
-                DeliveryAttemptResponse.model_validate(attempt) for attempt in delivery_attempts
-            ],
+            delivery_attempts=[DeliveryAttemptResponse.model_validate(attempt) for attempt in delivery_attempts],
         )
 
 

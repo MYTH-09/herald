@@ -1,0 +1,87 @@
+{
+  "samples": 12,
+  "host_cpu_percent": {
+    "average": 38.31,
+    "minimum": 18.98,
+    "maximum": 49.4
+  },
+  "host_iowait_percent": {
+    "average": 1.92,
+    "minimum": 1.0,
+    "maximum": 2.12
+  },
+  "available_memory_mb": {
+    "average": 1863.43,
+    "minimum": 1821.06,
+    "maximum": 1894.45
+  },
+  "container_cpu_percent": {
+    "herald-loadtest-relay-1": {
+      "average": 37.9,
+      "minimum": 1.21,
+      "maximum": 59.79
+    },
+    "herald-loadtest-scheduler-1": {
+      "average": 0.22,
+      "minimum": 0.16,
+      "maximum": 0.39
+    },
+    "herald-loadtest-worker-1": {
+      "average": 43.04,
+      "minimum": 0.09,
+      "maximum": 65.91
+    },
+    "herald-loadtest-worker-2": {
+      "average": 44.22,
+      "minimum": 0.07,
+      "maximum": 64.81
+    },
+    "herald-loadtest-worker-3": {
+      "average": 44.7,
+      "minimum": 0.09,
+      "maximum": 65.58
+    },
+    "herald-loadtest-worker-4": {
+      "average": 44.36,
+      "minimum": 10.28,
+      "maximum": 66.92
+    },
+    "herald_api": {
+      "average": 63.18,
+      "minimum": 0.23,
+      "maximum": 86.78
+    },
+    "postgres": {
+      "average": 54.66,
+      "minimum": 4.85,
+      "maximum": 100.58
+    },
+    "redis": {
+      "average": 12.87,
+      "minimum": 0.59,
+      "maximum": 19.97
+    }
+  },
+  "postgres_connections": {
+    "average": 11.25,
+    "minimum": 11,
+    "maximum": 14
+  },
+  "postgres_commits_per_second": 1060.22,
+  "postgres_active_wait_observations": {
+    "Lock:transactionid": 4,
+    "None:None": 3,
+    "Client:ClientRead": 1,
+    "LWLock:WALWrite": 1
+  },
+  "redis_operations_per_second": {
+    "average": 4219.08,
+    "minimum": 10,
+    "maximum": 4941
+  },
+  "redis_consumer_group_lag": {
+    "average": 16.67,
+    "minimum": 0,
+    "maximum": 52
+  }
+}

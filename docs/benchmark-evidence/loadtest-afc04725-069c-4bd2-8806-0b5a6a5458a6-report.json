@@ -1,0 +1,287 @@
+{
+  "run_id": "loadtest-afc04725-069c-4bd2-8806-0b5a6a5458a6",
+  "profile": "smoke",
+  "k6_exit_code": 0,
+  "api_metrics": {
+    "total_requests": 15001,
+    "actual_request_rate": 249.99963205423796,
+    "accepted": 15001,
+    "error_rate_percent": 0,
+    "dropped_iterations": 0,
+    "api_p50_ms": 3.689081,
+    "api_p95_ms": 13.59655,
+    "api_p99_ms": 123.097348,
+    "last_request_completed_epoch_ms": 1796984078940,
+    "stages": {}
+  },
+  "end_to_end_latency": {
+    "total_notifications": "15001",
+    "delivered": "15001",
+    "dead": "0",
+    "avg_latency_ms": "183.13",
+    "p50_latency_ms": "191.72",
+    "p95_latency_ms": "263.68",
+    "p99_latency_ms": "296.16"
+  },
+  "drained": true,
+  "delivery_drain_seconds": 0.180555908203125,
+  "final_state": {
+    "accepted_total": 15001,
+    "delivered": 15001,
+    "dead": 0,
+    "unfinished": 0,
+    "last_delivery_epoch_ms": 1796984079120.556,
+    "unpublished_outbox": 0,
+    "delayed": 0,
+    "pending": 0,
+    "timestamp": "2026-12-11T10:14:46.250787+00:00",
+    "epoch_seconds": 1796984086.2508008
+  },
+  "delivery_throughput": [
+    {
+      "delivery_second": "2026-12-11 10:13:39+00",
+      "delivered_count": "207"
+    },
+    {
+      "delivery_second": "2026-12-11 10:13:40+00",
+      "delivered_count": "256"
+    },
+    {
+      "delivery_second": "2026-12-11 10:13:41+00",
+      "delivered_count": "237"
+    },
+    {
+      "delivery_second": "2026-12-11 10:13:42+00",
+      "delivered_count": "262"
+    },
+    {
+      "delivery_second": "2026-12-11 10:13:43+00",
+      "delivered_count": "246"
+    },
+    {
+      "delivery_second": "2026-12-11 10:13:44+00",
+      "delivered_count": "243"
+    },
+    {
+      "delivery_second": "2026-12-11 10:13:45+00",
+      "delivered_count": "252"
+    },
+    {
+      "delivery_second": "2026-12-11 10:13:46+00",
+      "delivered_count": "262"
+    },
+    {
+      "delivery_second": "2026-12-11 10:13:47+00",
+      "delivered_count": "251"
+    },
+    {
+      "delivery_second": "2026-12-11 10:13:48+00",
+      "delivered_count": "240"
+    },
+    {
+      "delivery_second": "2026-12-11 10:13:49+00",
+      "delivered_count": "267"
+    },
+    {
+      "delivery_second": "2026-12-11 10:13:50+00",
+      "delivered_count": "243"
+    },
+    {
+      "delivery_second": "2026-12-11 10:13:51+00",
+      "delivered_count": "248"
+    },
+    {
+      "delivery_second": "2026-12-11 10:13:52+00",
+      "delivered_count": "263"
+    },
+    {
+      "delivery_second": "2026-12-11 10:13:53+00",
+      "delivered_count": "222"
+    },
+    {
+      "delivery_second": "2026-12-11 10:13:54+00",
+      "delivered_count": "281"
+    },
+    {
+      "delivery_second": "2026-12-11 10:13:55+00",
+      "delivered_count": "243"
+    },
+    {
+      "delivery_second": "2026-12-11 10:13:56+00",
+      "delivered_count": "258"
+    },
+    {
+      "delivery_second": "2026-12-11 10:13:57+00",
+      "delivered_count": "264"
+    },
+    {
+      "delivery_second": "2026-12-11 10:13:58+00",
+      "delivered_count": "184"
+    },
+    {
+      "delivery_second": "2026-12-11 10:13:59+00",
+      "delivered_count": "321"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:00+00",
+      "delivered_count": "245"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:01+00",
+      "delivered_count": "244"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:02+00",
+      "delivered_count": "267"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:03+00",
+      "delivered_count": "234"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:04+00",
+      "delivered_count": "204"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:05+00",
+      "delivered_count": "316"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:06+00",
+      "delivered_count": "202"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:07+00",
+      "delivered_count": "250"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:08+00",
+      "delivered_count": "240"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:09+00",
+      "delivered_count": "267"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:10+00",
+      "delivered_count": "277"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:11+00",
+      "delivered_count": "208"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:12+00",
+      "delivered_count": "258"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:13+00",
+      "delivered_count": "258"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:14+00",
+      "delivered_count": "247"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:15+00",
+      "delivered_count": "235"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:16+00",
+      "delivered_count": "261"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:17+00",
+      "delivered_count": "260"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:18+00",
+      "delivered_count": "229"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:19+00",
+      "delivered_count": "253"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:20+00",
+      "delivered_count": "245"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:21+00",
+      "delivered_count": "267"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:22+00",
+      "delivered_count": "232"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:23+00",
+      "delivered_count": "257"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:24+00",
+      "delivered_count": "249"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:25+00",
+      "delivered_count": "257"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:26+00",
+      "delivered_count": "268"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:27+00",
+      "delivered_count": "234"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:28+00",
+      "delivered_count": "260"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:29+00",
+      "delivered_count": "243"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:30+00",
+      "delivered_count": "238"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:31+00",
+      "delivered_count": "264"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:32+00",
+      "delivered_count": "254"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:33+00",
+      "delivered_count": "256"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:34+00",
+      "delivered_count": "227"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:35+00",
+      "delivered_count": "253"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:36+00",
+      "delivered_count": "276"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:37+00",
+      "delivered_count": "244"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:38+00",
+      "delivered_count": "225"
+    },
+    {
+      "delivery_second": "2026-12-11 10:14:39+00",
+      "delivered_count": "47"
+    }
+  ],
+  "total_elapsed_seconds": 67.606
+}

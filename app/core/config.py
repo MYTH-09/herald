@@ -47,8 +47,6 @@ REAPER_BATCH_SIZE = 1
 PROVIDER_RECEIVED_KEYS_SUFFIX = "received_keys"
 PROVIDER_CONFIG_PREFIX = "herald:provider"
 
-SUCCESSFUL_SENDS_HASH = "herald:provider:successful_sends"
-
 PROVIDER_TIMEOUT_SECONDS = 3.0
 
 

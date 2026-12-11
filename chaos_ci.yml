@@ -1,0 +1,34 @@
+name: Chaos smoke test
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  chaos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Run chaos smoke test
+        run: python chaos/run.py --profile ci --requests 1000 --workers 4 --concurrency 30 --drain-timeout 300
+      - name: Capture container logs
+        if: always()
+        run: |
+          mkdir -p chaos/results
+          docker compose -p herald-chaos logs --no-color > chaos/results/compose.log 2>&1 || true
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: herald-chaos-${{ github.run_id }}-${{ github.run_attempt }}
+          path: chaos/results/
+      - name: Clean up disposable environment
+        if: always()
+        run: docker compose -p herald-chaos down -v --remove-orphans

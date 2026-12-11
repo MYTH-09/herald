@@ -23,9 +23,7 @@ async def list_dead_letters(
 ):
     async with AsyncSessionLocal() as session:
         count_query = (
-            select(func.count())
-            .select_from(Notification)
-            .where(Notification.status == "dead")
+            select(func.count()).select_from(Notification).where(Notification.status == "dead")
         )
 
         total = await session.scalar(count_query)
@@ -46,8 +44,7 @@ async def list_dead_letters(
 
         return DeadLetterListResponse(
             items=[
-                DeadLetterResponse.model_validate(notification)
-                for notification in notifications
+                DeadLetterResponse.model_validate(notification) for notification in notifications
             ],
             total=total or 0,
             limit=limit,

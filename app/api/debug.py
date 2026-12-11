@@ -24,9 +24,7 @@ async def get_provider_states():
     breakers = [CircuitBreaker(provider.name) for provider in providers]
 
     try:
-        snapshots = await asyncio.gather(
-            *[breaker.get_snapshot() for breaker in breakers]
-        )
+        snapshots = await asyncio.gather(*[breaker.get_snapshot() for breaker in breakers])
     except RedisError as exc:
         raise HTTPException(
             status_code=503,

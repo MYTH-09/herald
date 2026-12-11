@@ -64,9 +64,7 @@ class FakeProvider:
 
         self.config_key = f"{PROVIDER_CONFIG_PREFIX}:{self.name}:config"
 
-        self.received_keys = (
-            f"{PROVIDER_CONFIG_PREFIX}:{self.name}:{PROVIDER_RECEIVED_KEYS_SUFFIX}"
-        )
+        self.received_keys = f"{PROVIDER_CONFIG_PREFIX}:{self.name}:{PROVIDER_RECEIVED_KEYS_SUFFIX}"
 
         self.defaults = ProviderSettings(
             failure_rate=failure_rate,
@@ -178,9 +176,7 @@ class FakeProvider:
 
         if created:
             logger.info(
-                "Provider delivery successful | "
-                "provider=%s | channel=%s | "
-                "notification_id=%s",
+                "Provider delivery successful | provider=%s | channel=%s | notification_id=%s",
                 self.name,
                 self.channel,
                 notification.id,

@@ -269,9 +269,7 @@ def test_all_providers_fail(
     assert len(attempts) == 10
 
     for attempt_no in range(1, 6):
-        claim_attempts = [
-            attempt for attempt in attempts if attempt["attempt_no"] == attempt_no
-        ]
+        claim_attempts = [attempt for attempt in attempts if attempt["attempt_no"] == attempt_no]
 
         assert [attempt["provider"] for attempt in claim_attempts] == list(PROVIDERS)
 

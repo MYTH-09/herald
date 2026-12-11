@@ -183,9 +183,7 @@ def wait_for_status(
             "dead",
             "delivered",
         }:
-            pytest.fail(
-                f"Expected {expected_status}, but reached {last_result['status']}"
-            )
+            pytest.fail(f"Expected {expected_status}, but reached {last_result['status']}")
 
         time.sleep(poll_interval)
 
@@ -339,9 +337,7 @@ def test_poison_message(
     attempt_numbers = sorted({attempt["attempt_no"] for attempt in history})
     assert attempt_numbers == list(range(1, MAX_ATTEMPTS + 1))
 
-    assert all(
-        attempt["outcome"] in {"retryable_error", "circuit_open"} for attempt in history
-    )
+    assert all(attempt["outcome"] in {"retryable_error", "circuit_open"} for attempt in history)
     assert any(attempt["outcome"] == "retryable_error" for attempt in history)
 
     assert notification["delivered_at"] is None
@@ -360,10 +356,7 @@ def test_poison_message(
         attempt_no = attempt["attempt_no"]
         created_at = datetime.fromisoformat(attempt["created_at"])
 
-        if (
-            attempt_no not in attempt_timestamps
-            or created_at < attempt_timestamps[attempt_no]
-        ):
+        if attempt_no not in attempt_timestamps or created_at < attempt_timestamps[attempt_no]:
             attempt_timestamps[attempt_no] = created_at
 
     for index in range(1, MAX_ATTEMPTS):

@@ -93,9 +93,7 @@ async def create_notification(
             if existing.request_hash != request_hash:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail=(
-                        "Idempotency key has already been used with a different request"
-                    ),
+                    detail=("Idempotency key has already been used with a different request"),
                 ) from exc
 
             response.status_code = status.HTTP_200_OK
@@ -136,8 +134,7 @@ async def get_notification(id: uuid.UUID):
             attempts=notification.attempts,
             delivered_at=notification.delivered_at,
             delivery_attempts=[
-                DeliveryAttemptResponse.model_validate(attempt)
-                for attempt in delivery_attempts
+                DeliveryAttemptResponse.model_validate(attempt) for attempt in delivery_attempts
             ],
         )
 

@@ -79,9 +79,7 @@ def compose(*args):
     )
 
     assert result.returncode == 0, (
-        f"Docker Compose command failed: {args}\n"
-        f"STDOUT: {result.stdout}\n"
-        f"STDERR: {result.stderr}"
+        f"Docker Compose command failed: {args}\nSTDOUT: {result.stdout}\nSTDERR: {result.stderr}"
     )
 
     return result.stdout
@@ -184,9 +182,7 @@ def wait_for_database_delivery(
 
         time.sleep(0.2)
 
-    pytest.fail(
-        f"Notification {notification_id} was not delivered. Last status: {last_status}"
-    )
+    pytest.fail(f"Notification {notification_id} was not delivered. Last status: {last_status}")
 
 
 @pytest.mark.integration

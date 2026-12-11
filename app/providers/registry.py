@@ -45,6 +45,4 @@ def get_providers(channel: str) -> list[Provider]:
 
 
 def get_all_providers() -> list[Provider]:
-    return [
-        provider for providers in PROVIDER_REGISTRY.values() for provider in providers
-    ]
+    return [provider for providers in PROVIDER_REGISTRY.values() for provider in providers]

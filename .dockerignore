@@ -1,0 +1,40 @@
+# Version control
+.git
+.github
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Python cache
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+
+# Development caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Documentation and benchmark artifacts
+docs/
+chaos/
+loadtest/
+tests/
+README.md
+Notes.md
+
+# Editor configuration
+.vscode/
+.idea/
+
+# Logs
+*.log
